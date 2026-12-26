@@ -2,8 +2,8 @@
 """Run discovered Triton-RISCV validation targets.
 
 This runner consumes the JSON produced by `discover.py`. It can run a filtered
-subset of targets, save per-target logs, and append structured JSONL results for
-later failure classification.
+subset of targets and save per-target logs and JSONL results for later failure
+classification. If a name is already taken, the new file gets a numbered suffix.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import argparse
 import json
 import subprocess
 from codex_agent.process_control import run_bounded, validation_environment
+from codex_agent.validation_files import open_new_validation_file
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -112,7 +113,9 @@ def run_target(
                 stderr = stderr.decode("utf-8", "replace")
             output = stdout + stderr + f"\nTIMEOUT after {timeout_seconds} seconds\n"
             exit_code = 124
-        log_path.write_text(output, encoding="utf-8")
+        with open_new_validation_file(log_path) as log:
+            log_path = Path(log.name)
+            log.write(output)
 
     duration = time.monotonic() - start
     return ValidationResult(
@@ -197,7 +200,8 @@ def main() -> int:
     results_path = results_dir / f"validation-{timestamp}.jsonl"
 
     failures = 0
-    with results_path.open("w", encoding="utf-8") as handle:
+    with open_new_validation_file(results_path) as handle:
+        results_path = Path(handle.name)
         for target in targets:
             result = run_target(
                 target,

@@ -116,6 +116,29 @@ class RunValidationTests(unittest.TestCase):
             self.assertIn("partial output", log)
             self.assertIn("TIMEOUT after 1 seconds", log)
 
+    def test_same_second_rerun_preserves_both_results_and_logs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            target = {"kind": "pytest", "path": "test_add.py"}
+            args = ["run-validation", "--repo-root", temp_dir, "--targets", "targets.json"]
+            with (
+                patch("sys.argv", args),
+                patch("time.strftime", return_value="20261201-120000"),
+                redirect_stdout(StringIO()),
+            ):
+                for command, code in [("printf mismatch; exit 1", 1), ("printf passed", 0)]:
+                    target["command"] = command
+                    (root / "targets.json").write_text(json.dumps({"pytest_targets": [target]}))
+                    self.assertEqual(main(), code)
+
+            paths = sorted((root / "agent-results").glob("validation-*.jsonl"))
+            records = [json.loads(path.read_text()) for path in paths]
+            self.assertEqual([row["exit_code"] for row in records], [1, 0])
+            self.assertEqual(
+                [Path(row["log_path"]).read_text() for row in records],
+                ["mismatch", "passed"],
+            )
+
     def test_cli_filters_targets_and_writes_result_outside_repository(self) -> None:
         with tempfile.TemporaryDirectory() as repo_dir, tempfile.TemporaryDirectory() as output_dir:
             repo_root = Path(repo_dir)
