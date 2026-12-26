@@ -9,6 +9,7 @@ import os
 import shlex
 import subprocess
 from codex_agent.process_control import run_bounded, validation_environment
+from codex_agent.validation_files import open_new_validation_file
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -451,14 +452,12 @@ def main() -> int:
         print(
             f"resume: skipped {original_count - len(selected)} completed operators"
         )
-        file_mode = "a"
     else:
         if not selected:
             raise SystemExit("no operators matched the selection")
         timestamp = time.strftime("%Y%m%d-%H%M%S")
         suffix = slugify(selected[0]["name"]) if len(selected) == 1 else "batch"
         result_path = results_dir / f"operator-validation-{timestamp}-{suffix}.jsonl"
-        file_mode = "w"
 
     if not selected:
         print(f"nothing to run; all selected operators are recorded in {result_path}")
@@ -467,7 +466,12 @@ def main() -> int:
     result_path.parent.mkdir(parents=True, exist_ok=True)
 
     failures = 0
-    with result_path.open(file_mode, encoding="utf-8") as handle:
+    with (
+        result_path.open("a", encoding="utf-8")
+        if args.resume_from
+        else open_new_validation_file(result_path)
+    ) as handle:
+        result_path = Path(handle.name)
         for operator in selected:
             result = run_operator(
                 operator,

@@ -21,6 +21,7 @@ from .summarize_operator_results import (
     render_markdown,
 )
 from .validate_operator import run_operator
+from .validation_files import open_new_validation_file
 
 
 RETRYABLE_STAGES = {"timeout", "unknown"}
@@ -271,7 +272,8 @@ def main() -> int:
     attempts_written = 0
 
     if selected:
-        with result_path.open("w", encoding="utf-8") as handle:
+        with open_new_validation_file(result_path) as handle:
+            result_path = Path(handle.name)
             for index, operator in enumerate(selected, start=1):
                 final_result = None
                 for attempt in range(1, args.retries + 2):

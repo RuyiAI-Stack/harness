@@ -4,6 +4,8 @@ import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -11,6 +13,7 @@ from codex_agent.validate_operator import (
     classify_log,
     extract_error_excerpt,
     load_completed_operators,
+    main,
     run_operator,
 )
 
@@ -160,6 +163,32 @@ class ValidateOperatorTests(unittest.TestCase):
                 "## Failure Diagnosis",
                 (Path(failed.pipeline_report_path).parent / "report.md").read_text(),
             )
+
+    def test_new_batches_are_separate_but_resume_appends_to_the_requested_file(self) -> None:
+        operator = {
+            "name": "add",
+            "implementation_file": "add.py",
+            "test_files": ["test_add.py"],
+            "validation_command": "pytest test_add.py",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            results = Path(temp_dir) / "agent-results"
+            results.mkdir()
+            (results / "operators.json").write_text(json.dumps({"operators": [operator]}))
+            args = ["validate-operator", "--repo-root", temp_dir, "--all", "--dry-run"]
+            with (
+                patch("sys.argv", args),
+                patch("time.strftime", return_value="20261201-120000"),
+                redirect_stdout(StringIO()),
+            ):
+                self.assertEqual(main(), 0)
+                self.assertEqual(main(), 0)
+                paths = sorted(results.glob("operator-validation-*.jsonl"))
+                self.assertEqual(len(paths), 2)
+                args.extend(["--resume-from", str(paths[0])])
+                self.assertEqual(main(), 0)
+
+            self.assertEqual([len(p.read_text().splitlines()) for p in paths], [2, 1])
 
     def test_load_completed_operators_ignores_planned_records(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

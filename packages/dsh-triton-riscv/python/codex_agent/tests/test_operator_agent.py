@@ -121,13 +121,17 @@ class OperatorAgentTests(unittest.TestCase):
                     "add",
                     "--dry-run",
                 ],
-            ), redirect_stdout(stdout):
+            ), patch("time.strftime", return_value="20261201-120000"), redirect_stdout(stdout):
+                self.assertEqual(main(), 0)
                 exit_code = main()
 
             self.assertEqual(exit_code, 0)
             run_report = json.loads((root / "results/operator-agent-last-run.json").read_text())
             self.assertEqual(run_report["selected_operators"], ["add"])
             self.assertEqual(run_report["attempts_written"], 1)
+            paths = sorted((root / "results").glob("operator-validation-*.jsonl"))
+            self.assertEqual(len(paths), 2)
+            self.assertEqual(Path(run_report["result_path"]), paths[-1])
             self.assertEqual(run_report["preflight"]["status"], "skipped")
             self.assertTrue((root / "results/operators.json").exists())
             self.assertTrue((root / "results/operator-status.md").exists())
